@@ -71,7 +71,7 @@ class PII_Obliterator{
 
     public $token = 'pii_obliterator';
     public $title = 'PII Obliterator';
-    public $permissions = 'manage_dt';
+    public $permissions = 'manage_options';
 
     /**  Singleton */
     private static $_instance = null;
@@ -131,7 +131,7 @@ class PII_Obliterator{
      */
     public function content(){
 
-        if ( !current_user_can( $this->permissions ) ){ // manage dt is a permission that is specific to Disciple.Tools and allows admins, strategists and dispatchers into the wp-admin
+        if ( !current_user_can( $this->permissions ) ){ // manage_options limits this page to site administrators
             wp_die( 'You do not have sufficient permissions to access this page.' );
         }
 
@@ -229,6 +229,9 @@ class PII_Obliterator{
      * Why the current user may not run the obliteration here, or an empty string if they may.
      */
     public function blocked_reason(){
+        if ( !defined( 'WP_DEBUG' ) || !WP_DEBUG ){
+            return 'The PII Obliterator only runs when WP_DEBUG is enabled in wp-config.php.';
+        }
         if ( is_multisite() && !is_super_admin() ){
             return 'On a multisite network only a super admin can run the PII Obliterator.';
         }
