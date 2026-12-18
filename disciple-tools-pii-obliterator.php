@@ -168,6 +168,13 @@ class PII_Obliterator{
     public function main_column(){
         $confirm_text = $this->confirmation_text();
         $done = [];
+        $blocked = $this->blocked_reason();
+        if ( $blocked ){
+            ?>
+            <div class="notice notice-warning"><p><?php echo esc_html( $blocked ) ?></p></div>
+            <?php
+            return;
+        }
         if ( isset( $_POST['pii_obliterator_nonce'] ) ){
             check_admin_referer( 'pii_obliterate', 'pii_obliterator_nonce' );
             $typed = isset( $_POST['pii_obliterator_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['pii_obliterator_confirm'] ) ) ) : '';
@@ -219,6 +226,30 @@ class PII_Obliterator{
     }
 
     /**
+     * Why the current user may not run the obliteration here, or an empty string if they may.
+     */
+    public function blocked_reason(){
+        if ( is_multisite() && !is_super_admin() ){
+            return 'On a multisite network only a super admin can run the PII Obliterator.';
+        }
+        return '';
+    }
+
+    /**
+     * This site's users, except the one running the obliteration, as rows of the given user fields.
+     */
+    private function site_users( $fields ){
+        $users = get_users( [
+            'blog_id' => get_current_blog_id(),
+            'fields' => $fields,
+            'exclude' => [ get_current_user_id() ],
+        ] );
+        return array_map( function ( $user ){
+            return (array) $user;
+        }, $users );
+    }
+
+    /**
      * The text an admin must type to confirm: this site's address without the scheme.
      */
     public function confirmation_text(){
@@ -229,6 +260,9 @@ class PII_Obliterator{
      * Runs every obliteration step and returns the labels of the steps that ran.
      */
     public function obliterate(){
+        if ( $this->blocked_reason() ){
+            return [];
+        }
         if ( function_exists( 'set_time_limit' ) ){
             set_time_limit( 0 );
         }
@@ -274,7 +308,7 @@ class PII_Obliterator{
     /* DISPLAY NAME */
     private function obliterate_user_display_names(){
         global $wpdb;
-        $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, display_name FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
+        $results = $this->site_users( [ 'ID', 'display_name' ] );
         $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
         foreach ( $results as $row ){
             $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['display_name'] ) ) ) ), 0, rand( 4, 8 ) );
@@ -287,7 +321,7 @@ class PII_Obliterator{
     /* USER EMAIL */
     private function obliterate_user_emails(){
         global $wpdb;
-        $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_email FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
+        $results = $this->site_users( [ 'ID', 'user_email' ] );
         $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
         foreach ( $results as $row ){
             $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['ID'] ) ) ) ), 0, rand( 4, 8 ) );
