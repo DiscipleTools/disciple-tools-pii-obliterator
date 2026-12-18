@@ -166,6 +166,19 @@ class PII_Obliterator{
     }
 
     public function main_column(){
+        $confirm_text = $this->confirmation_text();
+        $done = [];
+        if ( isset( $_POST['pii_obliterator_nonce'] ) ){
+            check_admin_referer( 'pii_obliterate', 'pii_obliterator_nonce' );
+            $typed = isset( $_POST['pii_obliterator_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['pii_obliterator_confirm'] ) ) ) : '';
+            if ( $typed === $confirm_text ){
+                $done = $this->obliterate();
+            } else {
+                ?>
+                <div class="notice notice-error"><p>The confirmation text did not match. Nothing was changed.</p></div>
+                <?php
+            }
+        }
         ?>
         <!-- Box -->
         <table class="widefat striped">
@@ -176,325 +189,155 @@ class PII_Obliterator{
                         who are working on their local machines with security sensitive databases, so that they can
                         obliterate the pii sensitive info, but continue to develop
                         on the system. If this is not what you are doing, please consider stopping now. :)</p>
-                    <p><a class="button"
-                          href="<?php echo esc_url( trailingslashit( admin_url() ) ) ?>admin.php?page=pii_obliterator&obliterate=true">Obliterate
-                            Away!</a></p>
+                    <form method="post">
+                        <?php wp_nonce_field( 'pii_obliterate', 'pii_obliterator_nonce' ); ?>
+                        <p>
+                            <label for="pii_obliterator_confirm">Type <code><?php echo esc_html( $confirm_text ) ?></code> to confirm:</label><br>
+                            <input type="text" id="pii_obliterator_confirm" name="pii_obliterator_confirm" autocomplete="off" style="width:100%;max-width:450px">
+                        </p>
+                        <p><button type="submit" class="button">Obliterate Away!</button></p>
+                    </form>
                 </th>
             </tr>
             </thead>
             <tbody>
-            <?php
-            /* Start Loop */
-            if ( isset( $_GET['obliterate'] ) && !isset( $_GET['step'] ) ){
-                ?>
+            <?php foreach ( $done as $label ) : ?>
                 <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
+                    <td><?php echo esc_html( $label ) ?></td>
                 </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=1&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* CONTACTS */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '1' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'contacts' ", ARRAY_A );
-                $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-                foreach ( $results as $row ){
-                    $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
-                    $hash_second = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
-                    $name = $alphabet[rand( 0, 25 )] . $hash_first . ' ' . $alphabet[rand( 0, 25 )] . $hash_second;
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=2&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* GROUPS */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '2' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'groups' ", ARRAY_A );
-                $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-                foreach ( $results as $row ){
-                    $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 4, 8 ) );
-                    $name = $alphabet[rand( 0, 25 )] . $hash_first;
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=3&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* DISPLAY NAME */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '3' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, display_name FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
-                $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-                foreach ( $results as $row ){
-                    $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['display_name'] ) ) ) ), 0, rand( 4, 8 ) );
-                    $name = $alphabet[rand( 0, 25 )] . $hash_first;
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET display_name = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=4&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* USER EMAIL */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '4' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_email FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
-                $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-                foreach ( $results as $row ){
-                    $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['ID'] ) ) ) ), 0, rand( 4, 8 ) );
-                    $name = $alphabet[rand( 0, 25 )] . $hash_first . '@local.email.com';
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET user_email = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=5&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* Contact Phone Numbers */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '5' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE p.post_type = 'contacts' AND pm.meta_key LIKE 'contact_phone%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-                foreach ( $results as $row ){
-                    $phone = rand( 100, 999 ) . '-' . rand( 100, 999 ) . '-' . rand( 1000, 9999 );
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $phone, $row['meta_id'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Phone Numbers Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=6&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* Addresses */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '6' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_address%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-                foreach ( $results as $row ){
-                    $address = "Fake Address, City, State, Zip";
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $address, $row['meta_id'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Phone Numbers Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact and Group Addresses Obliterated</td>
-                </tr>
-                <tr>
-                    <td><img src="<?php echo esc_url( get_theme_file_uri() ) ?>/spinner.svg" width="30px"
-                             alt="spinner"/></td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=7&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* Contact Emails */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '7' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_email%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-                $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-                foreach ( $results as $row ){
-                    $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['meta_id'] ) ) ) ), 0, rand( 4, 7 ) );
-                    $name = strtolower( $alphabet[rand( 0, 25 )] ) . $hash_first . '@local.email.com';
-                    $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $name, $row['meta_id'] ) );
-                }
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Phone Numbers Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact and Group Addresses Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Emails Obliterated</td>
-                </tr>
-                <script type="text/javascript">
-                    function nextpage() {
-                        location.href = "<?php echo esc_html( admin_url() ) ?>admin.php?page=<?php echo esc_attr( $this->token )  ?>&obliterate=true&step=8&nonce=<?php echo esc_html( wp_create_nonce( 'obliterate' . get_current_user_id() ) ) ?>";
-                    }
-
-                    setTimeout("nextpage()", 1500);
-                </script>
-                <?php
-            }
-
-            /* Delete Activity */
-            if ( isset( $_GET['obliterate'] ) && $_GET['step'] === '8' && isset( $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'obliterate' . get_current_user_id() ) ){
-                global $wpdb;
-                $results = $wpdb->query( "DELETE FROM $wpdb->dt_activity_log WHERE object_type = 'contacts' AND action = 'field_update' AND ( object_subtype LIKE 'contact%' OR object_subtype = 'assigned_to'); " );
-                $results = $wpdb->query( "DELETE FROM $wpdb->comments WHERE comment_content LIKE '%@%';" );
-                ?>
-                <tr>
-                    <td>Contacts Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Groups Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Display Names Obliterated</td>
-                </tr>
-                <tr>
-                    <td>User Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Phone Numbers Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact and Group Addresses Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Contact Emails Obliterated</td>
-                </tr>
-                <tr>
-                    <td>Activity & Notifications Obliterated</td>
-                </tr>
+            <?php endforeach; ?>
+            <?php if ( !empty( $done ) ) : ?>
                 <tr>
                     <td>Finished!</td>
                 </tr>
-                <?php
-            }
-            ?>
-
+            <?php endif; ?>
             </tbody>
         </table>
         <br>
         <!-- End Box -->
         <?php
+    }
+
+    /**
+     * The text an admin must type to confirm: this site's address without the scheme.
+     */
+    public function confirmation_text(){
+        return untrailingslashit( preg_replace( '#^https?://#', '', home_url() ) );
+    }
+
+    /**
+     * Runs every obliteration step and returns the labels of the steps that ran.
+     */
+    public function obliterate(){
+        if ( function_exists( 'set_time_limit' ) ){
+            set_time_limit( 0 );
+        }
+        $done = [];
+        $done[] = $this->obliterate_contacts();
+        $done[] = $this->obliterate_groups();
+        $done[] = $this->obliterate_user_display_names();
+        $done[] = $this->obliterate_user_emails();
+        $done[] = $this->obliterate_contact_phones();
+        $done[] = $this->obliterate_addresses();
+        $done[] = $this->obliterate_contact_emails();
+        $done[] = $this->obliterate_activity();
+        return $done;
+    }
+
+    /* CONTACTS */
+    private function obliterate_contacts(){
+        global $wpdb;
+        $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'contacts' ", ARRAY_A );
+        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
+        foreach ( $results as $row ){
+            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
+            $hash_second = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
+            $name = $alphabet[rand( 0, 25 )] . $hash_first . ' ' . $alphabet[rand( 0, 25 )] . $hash_second;
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        }
+        return 'Contacts Obliterated';
+    }
+
+    /* GROUPS */
+    private function obliterate_groups(){
+        global $wpdb;
+        $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'groups' ", ARRAY_A );
+        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
+        foreach ( $results as $row ){
+            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 4, 8 ) );
+            $name = $alphabet[rand( 0, 25 )] . $hash_first;
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        }
+        return 'Groups Obliterated';
+    }
+
+    /* DISPLAY NAME */
+    private function obliterate_user_display_names(){
+        global $wpdb;
+        $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, display_name FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
+        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
+        foreach ( $results as $row ){
+            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['display_name'] ) ) ) ), 0, rand( 4, 8 ) );
+            $name = $alphabet[rand( 0, 25 )] . $hash_first;
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET display_name = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        }
+        return 'User Display Names Obliterated';
+    }
+
+    /* USER EMAIL */
+    private function obliterate_user_emails(){
+        global $wpdb;
+        $results = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_email FROM $wpdb->users WHERE ID != %d", get_current_user_id() ), ARRAY_A );
+        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
+        foreach ( $results as $row ){
+            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['ID'] ) ) ) ), 0, rand( 4, 8 ) );
+            $name = $alphabet[rand( 0, 25 )] . $hash_first . '@local.email.com';
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET user_email = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        }
+        return 'User Emails Obliterated';
+    }
+
+    /* Contact Phone Numbers */
+    private function obliterate_contact_phones(){
+        global $wpdb;
+        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE p.post_type = 'contacts' AND pm.meta_key LIKE 'contact_phone%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
+        foreach ( $results as $row ){
+            $phone = rand( 100, 999 ) . '-' . rand( 100, 999 ) . '-' . rand( 1000, 9999 );
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $phone, $row['meta_id'] ) );
+        }
+        return 'Contact Phone Numbers Obliterated';
+    }
+
+    /* Addresses */
+    private function obliterate_addresses(){
+        global $wpdb;
+        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_address%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
+        foreach ( $results as $row ){
+            $address = "Fake Address, City, State, Zip";
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $address, $row['meta_id'] ) );
+        }
+        return 'Contact and Group Addresses Obliterated';
+    }
+
+    /* Contact Emails */
+    private function obliterate_contact_emails(){
+        global $wpdb;
+        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_email%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
+        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
+        foreach ( $results as $row ){
+            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['meta_id'] ) ) ) ), 0, rand( 4, 7 ) );
+            $name = strtolower( $alphabet[rand( 0, 25 )] ) . $hash_first . '@local.email.com';
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $name, $row['meta_id'] ) );
+        }
+        return 'Contact Emails Obliterated';
+    }
+
+    /* Delete Activity */
+    private function obliterate_activity(){
+        global $wpdb;
+        $wpdb->query( "DELETE FROM $wpdb->dt_activity_log WHERE object_type = 'contacts' AND action = 'field_update' AND ( object_subtype LIKE 'contact%' OR object_subtype = 'assigned_to'); " );
+        $wpdb->query( "DELETE FROM $wpdb->comments WHERE comment_content LIKE '%@%';" );
+        return 'Activity & Notifications Obliterated';
     }
 
     public function right_column(){
