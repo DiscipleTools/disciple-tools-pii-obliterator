@@ -269,112 +269,138 @@ class PII_Obliterator{
         if ( function_exists( 'set_time_limit' ) ){
             set_time_limit( 0 );
         }
+        $post_types = array_values( array_diff( DT_Posts::get_post_types(), [ 'peoplegroups' ] ) );
         $done = [];
-        $done[] = $this->obliterate_contacts();
-        $done[] = $this->obliterate_groups();
-        $done[] = $this->obliterate_user_display_names();
-        $done[] = $this->obliterate_user_emails();
-        $done[] = $this->obliterate_contact_phones();
-        $done[] = $this->obliterate_addresses();
-        $done[] = $this->obliterate_contact_emails();
-        $done[] = $this->obliterate_activity();
+        $done[] = $this->obliterate_post_titles( $post_types );
+        $done[] = $this->obliterate_post_fields( $post_types );
+        $done[] = $this->obliterate_locations();
+        $done[] = $this->obliterate_users();
+        $done[] = $this->obliterate_secrets();
+        $done[] = $this->obliterate_history();
+        wp_cache_flush();
         return $done;
     }
 
-    /* CONTACTS */
-    private function obliterate_contacts(){
-        global $wpdb;
-        $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'contacts' ", ARRAY_A );
-        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-        foreach ( $results as $row ){
-            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
-            $hash_second = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 3, 8 ) );
-            $name = $alphabet[rand( 0, 25 )] . $hash_first . ' ' . $alphabet[rand( 0, 25 )] . $hash_second;
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-        }
-        return 'Contacts Obliterated';
+    private function random_name(){
+        $first = [ 'Alex', 'Amani', 'Ana', 'Ben', 'Chen', 'Dana', 'Eli', 'Fatima', 'Grace', 'Hana', 'Ivan', 'Jo', 'Kai', 'Lena', 'Malik', 'Nia', 'Omar', 'Priya', 'Rosa', 'Sam', 'Tomas', 'Yara', 'Zane' ];
+        $last = [ 'Adams', 'Baker', 'Costa', 'Diallo', 'Evans', 'Fischer', 'Garcia', 'Haddad', 'Ito', 'Jensen', 'Kim', 'Lopez', 'Mensah', 'Novak', 'Okafor', 'Patel', 'Quinn', 'Rossi', 'Silva', 'Tanaka', 'Usman', 'Vargas', 'Wong' ];
+        return [ $first[ random_int( 0, count( $first ) - 1 ) ], $last[ random_int( 0, count( $last ) - 1 ) ] ];
     }
 
-    /* GROUPS */
-    private function obliterate_groups(){
+    /* Record names, slugs and content */
+    private function obliterate_post_titles( $post_types ){
         global $wpdb;
-        $results = $wpdb->get_results( "SELECT ID, post_title FROM $wpdb->posts WHERE post_type = 'groups' ", ARRAY_A );
-        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-        foreach ( $results as $row ){
-            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['post_title'] ) ) ) ), 0, rand( 4, 8 ) );
-            $name = $alphabet[rand( 0, 25 )] . $hash_first;
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->posts SET post_title = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        $count = 0;
+        foreach ( $post_types as $post_type ){
+            $post_type_settings = DT_Posts::get_post_settings( $post_type, false );
+            $label = $post_type_settings['label_singular'] ?? $post_type;
+            $ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s", $post_type ) );
+            foreach ( $ids as $id ){
+                if ( $post_type === 'contacts' ){
+                    $title = implode( ' ', $this->random_name() );
+                } elseif ( $post_type === 'groups' ){
+                    $title = $this->random_name()[1] . ' Group';
+                } else {
+                    $title = $label . ' ' . $id;
+                }
+                $wpdb->update( $wpdb->posts, [
+                    'post_title' => $title,
+                    'post_name' => $post_type . '-' . $id,
+                    'post_content' => '',
+                    'post_excerpt' => '',
+                    'guid' => home_url( '/?p=' . $id ),
+                ], [ 'ID' => $id ] );
+                $count++;
+            }
         }
-        return 'Groups Obliterated';
+        return sprintf( 'Record names, slugs and content replaced (%d records)', $count );
     }
 
-    /* DISPLAY NAME */
-    private function obliterate_user_display_names(){
+    /* Contact methods, text fields and links on every record */
+    private function obliterate_post_fields( $post_types ){
         global $wpdb;
-        $results = $this->site_users( [ 'ID', 'display_name' ] );
-        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-        foreach ( $results as $row ){
-            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['display_name'] ) ) ) ), 0, rand( 4, 8 ) );
-            $name = $alphabet[rand( 0, 25 )] . $hash_first;
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET display_name = %s WHERE ID = %d; ", $name, $row['ID'] ) );
+        $count = 0;
+        foreach ( $post_types as $post_type ){
+            foreach ( DT_Posts::get_post_field_settings( $post_type, false ) as $field_key => $field ){
+                $type = $field['type'] ?? '';
+                $like = $wpdb->esc_like( $field_key ) . '\_%';
+                if ( $type === 'communication_channel' ){
+                    if ( strpos( $field_key, 'email' ) !== false ){
+                        $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = CONCAT( 'contact', pm.meta_id, '@example.invalid' ) WHERE p.post_type = %s AND pm.meta_key LIKE %s AND pm.meta_key NOT LIKE %s", $post_type, $like, '%\_details' ) );
+                    } elseif ( strpos( $field_key, 'address' ) !== false ){
+                        $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = 'Fake Address, City, State, Zip' WHERE p.post_type = %s AND pm.meta_key LIKE %s AND pm.meta_key NOT LIKE %s", $post_type, $like, '%\_details' ) );
+                    } elseif ( preg_match( '/phone|whatsapp|sms|signal|viber|telegram/', $field_key ) ){
+                        $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = CONCAT( '555-', LPAD( FLOOR( RAND() * 10000 ), 4, '0' ) ) WHERE p.post_type = %s AND pm.meta_key LIKE %s AND pm.meta_key NOT LIKE %s", $post_type, $like, '%\_details' ) );
+                    } else {
+                        $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = CONCAT( 'scrubbed-', pm.meta_id ) WHERE p.post_type = %s AND pm.meta_key LIKE %s AND pm.meta_key NOT LIKE %s", $post_type, $like, '%\_details' ) );
+                    }
+                } elseif ( in_array( $type, [ 'text', 'textarea' ], true ) && !in_array( $field_key, [ 'name', 'title' ], true ) ){
+                    $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = 'Scrubbed text' WHERE p.post_type = %s AND pm.meta_key = %s AND pm.meta_value != ''", $post_type, $field_key ) );
+                } elseif ( $type === 'link' ){
+                    $count += (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id SET pm.meta_value = CONCAT( 'https://example.invalid/', pm.meta_id ) WHERE p.post_type = %s AND pm.meta_key LIKE %s", $post_type, $wpdb->esc_like( 'link_field_' . $field_key . '_' ) . '%' ) );
+                }
+            }
         }
-        return 'User Display Names Obliterated';
+        return sprintf( 'Contact methods, text fields and links replaced (%d values)', $count );
     }
 
-    /* USER EMAIL */
-    private function obliterate_user_emails(){
+    /* Exact locations are moved to the centre of their location grid area */
+    private function obliterate_locations(){
         global $wpdb;
-        $results = $this->site_users( [ 'ID', 'user_email' ] );
-        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-        foreach ( $results as $row ){
-            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['ID'] ) ) ) ), 0, rand( 4, 8 ) );
-            $name = $alphabet[rand( 0, 25 )] . $hash_first . '@local.email.com';
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->users SET user_email = %s WHERE ID = %d; ", $name, $row['ID'] ) );
-        }
-        return 'User Emails Obliterated';
+        $count = (int) $wpdb->query( "UPDATE $wpdb->dt_location_grid_meta lgm LEFT JOIN $wpdb->dt_location_grid lg ON lg.grid_id = lgm.grid_id SET lgm.lng = COALESCE( lg.longitude, 0 ), lgm.lat = COALESCE( lg.latitude, 0 ), lgm.label = COALESCE( lg.name, '' )" );
+        $wpdb->query( "UPDATE $wpdb->dt_reports r LEFT JOIN $wpdb->dt_location_grid lg ON lg.grid_id = r.grid_id SET r.lng = lg.longitude, r.lat = lg.latitude, r.label = lg.name WHERE r.lng IS NOT NULL OR r.lat IS NOT NULL OR r.label IS NOT NULL" );
+        return sprintf( 'Exact locations replaced with their area (%d locations)', $count );
     }
 
-    /* Contact Phone Numbers */
-    private function obliterate_contact_phones(){
+    /* This site's users, except the one running the obliteration */
+    private function obliterate_users(){
         global $wpdb;
-        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE p.post_type = 'contacts' AND pm.meta_key LIKE 'contact_phone%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-        foreach ( $results as $row ){
-            $phone = rand( 100, 999 ) . '-' . rand( 100, 999 ) . '-' . rand( 1000, 9999 );
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $phone, $row['meta_id'] ) );
+        $users = $this->site_users( [ 'ID' ] );
+        $password_hash = wp_hash_password( wp_generate_password( 32, true, true ) );
+        foreach ( $users as $user ){
+            $id = (int) $user['ID'];
+            [ $first, $last ] = $this->random_name();
+            $wpdb->update( $wpdb->users, [
+                'user_login' => 'dtuser' . $id,
+                'user_nicename' => 'dtuser-' . $id,
+                'display_name' => $first . ' ' . $last,
+                'user_email' => 'dtuser' . $id . '@example.invalid',
+                'user_url' => '',
+                'user_pass' => $password_hash,
+                'user_activation_key' => '',
+            ], [ 'ID' => $id ] );
+            update_user_meta( $id, 'first_name', $first );
+            update_user_meta( $id, 'last_name', $last );
+            update_user_meta( $id, 'nickname', $first . ' ' . $last );
+            update_user_meta( $id, 'description', '' );
+            $wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->usermeta WHERE user_id = %d AND ( meta_key = 'session_tokens' OR meta_key LIKE %s OR meta_key LIKE %s OR meta_key LIKE %s )", $id, 'dt\_user\_personal\_%', 'dt\_user\_work\_%', '%\_magic\_key' ) );
+            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta a JOIN $wpdb->postmeta b ON b.post_id = a.post_id AND b.meta_key = 'corresponds_to_user' SET a.meta_value = %s WHERE a.meta_key = 'corresponds_to_user_name' AND b.meta_value = %d", 'dtuser' . $id, $id ) );
         }
-        return 'Contact Phone Numbers Obliterated';
+        return sprintf( 'User logins, names, emails, passwords and profile fields replaced (%d users)', count( $users ) );
     }
 
-    /* Addresses */
-    private function obliterate_addresses(){
+    /* Magic link keys and site link tokens */
+    private function obliterate_secrets(){
         global $wpdb;
-        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_address%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-        foreach ( $results as $row ){
-            $address = "Fake Address, City, State, Zip";
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $address, $row['meta_id'] ) );
+        $keys = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->postmeta WHERE meta_key LIKE %s", '%\_magic\_key' ) );
+        $tokens = $wpdb->get_col( "SELECT pm.meta_id FROM $wpdb->postmeta pm JOIN $wpdb->posts p ON p.ID = pm.post_id WHERE p.post_type = 'site_link_system' AND pm.meta_key = 'token'" );
+        foreach ( $tokens as $meta_id ){
+            $wpdb->update( $wpdb->postmeta, [ 'meta_value' => bin2hex( random_bytes( 32 ) ) ], [ 'meta_id' => $meta_id ] );
         }
-        return 'Contact and Group Addresses Obliterated';
+        return sprintf( 'Magic link keys deleted (%d) and site link tokens regenerated (%d)', $keys, count( $tokens ) );
     }
 
-    /* Contact Emails */
-    private function obliterate_contact_emails(){
+    /* Activity, comments, notifications and private field values */
+    private function obliterate_history(){
         global $wpdb;
-        $results = $wpdb->get_results( "SELECT pm.meta_id FROM $wpdb->posts as p JOIN $wpdb->postmeta as pm ON p.ID=pm.post_id WHERE pm.meta_key LIKE 'contact_email%' AND pm.meta_key NOT LIKE '%details' ", ARRAY_A );
-        $alphabet = [ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z' ];
-        foreach ( $results as $row ){
-            $hash_first = substr( strtolower( preg_replace( '/[0-9_\/]+/', '', base64_encode( hash( 'sha256', $row['meta_id'] ) ) ) ), 0, rand( 4, 7 ) );
-            $name = strtolower( $alphabet[rand( 0, 25 )] ) . $hash_first . '@local.email.com';
-            $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_id = %d; ", $name, $row['meta_id'] ) );
-        }
-        return 'Contact Emails Obliterated';
-    }
-
-    /* Delete Activity */
-    private function obliterate_activity(){
-        global $wpdb;
-        $wpdb->query( "DELETE FROM $wpdb->dt_activity_log WHERE object_type = 'contacts' AND action = 'field_update' AND ( object_subtype LIKE 'contact%' OR object_subtype = 'assigned_to'); " );
-        $wpdb->query( "DELETE FROM $wpdb->comments WHERE comment_content LIKE '%@%';" );
-        return 'Activity & Notifications Obliterated';
+        $activity = (int) $wpdb->query( "DELETE FROM $wpdb->dt_activity_log" );
+        $comments = (int) $wpdb->query( "DELETE FROM $wpdb->comments" );
+        $wpdb->query( "DELETE FROM $wpdb->commentmeta" );
+        $wpdb->query( "UPDATE $wpdb->posts SET comment_count = 0" );
+        $wpdb->query( "DELETE FROM $wpdb->dt_notifications" );
+        $wpdb->query( "DELETE FROM $wpdb->dt_notifications_queue" );
+        $wpdb->query( "DELETE FROM $wpdb->dt_post_user_meta" );
+        return sprintf( 'Activity log (%d rows), comments (%d), notifications and private field values deleted', $activity, $comments );
     }
 
     public function right_column(){
@@ -390,8 +416,10 @@ class PII_Obliterator{
             <tr>
                 <td>
                     This plugin has one purpose and once you click go it is done. This plugin is intended to
-                    destructively wipe and replace all Personally Identifiable Information. It leaves a few traces in
-                    the database of original names, but all visible locations are replaced with hash strings.<br><br>
+                    destructively wipe and replace all Personally Identifiable Information on this site: record names,
+                    contact methods, text fields, exact locations, this site's users, activity, comments, magic link
+                    keys and site link tokens. Settings and other plugins' data are not changed, so check a copy before
+                    you share it.<br><br>
                     The primary use for this is for developers working on their local machine with copies of sites with
                     sensitive data.
                 </td>
